@@ -81,10 +81,10 @@ export async function enqueueGenerations(input: EnqueueGenerationInput & { count
 
   const requestedIds = input.taskRunIds ?? Array.from({ length: input.count ?? 1 }, () => crypto.randomUUID());
   const estimate = createGenerationEstimate({ declaration, content: input.content, parameters, meta: input.meta });
-  const permit = input.gate ? await gateGeneration({
+  const { permit, quoteUsd } = input.gate ? await gateGeneration({
     userId: input.userId, spaceId: input.spaceId, sessionId: input.sessionId ?? null, model: input.model, provider: declaration.adapter?.type ?? null,
     usageType, parameters: parameters ?? {}, content: input.content, count: requestedIds.length, estimate, requestSource: input.requestSource ?? null, caller: input.gate.caller,
-  }) : null;
+  }) : { permit: null, quoteUsd: null };
   let admissions: GenerationAdmission[];
   try {
     admissions = await admitGenerations({
@@ -120,6 +120,7 @@ export async function enqueueGenerations(input: EnqueueGenerationInput & { count
       ...(input.attribution ? { attribution: input.attribution } : {}),
       pricing,
       ...(hold ? { reserveHold: hold } : {}),
+      ...(quoteUsd === null ? {} : { quoteUsd: quoteUsd / requestedIds.length }),
       ...(input.appId ? { appId: input.appId } : {}),
       ...(input.speech ? { speech: input.speech } : {}),
     };

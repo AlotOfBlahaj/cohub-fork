@@ -1,0 +1,8 @@
+# Place both files in the Platform Space's .cohub/platform-hooks/.
+schema: cohub.space-hook.v1
+on:
+  event: generation.submit
+env:
+  ASK_ABOVE_USD: "5"
+onError: continue
+run: node .cohub/platform-hooks/generation-spend-gate.mjs

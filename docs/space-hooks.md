@@ -557,7 +557,8 @@ Deploy the agent before the API and worker: older agents reject the new
 `generation.submit` runs before a generation in a chat is admitted, whether it comes from
 `cohub generate`, an App or the Web composer, and lets it through, blocks it, or asks the person
 first. A generation that starts a new chat is gated too; one run outside any chat is not. Nothing is
-gated until a Space adds such a hook. Only `run` is supported; `timeoutSecs` and `onError` work as
+gated until a Space adds such a hook, or the platform does: [platform hooks](#where-they-run) run
+after the Space's own, for every Space. Only `run` is supported; `timeoutSecs` and `onError` work as
 for prompt hooks, and matching hooks run one at a time in file order.
 
 ```yaml
@@ -574,9 +575,10 @@ The script reads JSON on stdin:
 ```json
 {
   "event": "generation.submit",
-  "context": { "spaceId": "…", "sessionId": "…", "turnId": "…", "userId": "…", "source": "bash" },
+  "context": { "spaceId": "…", "sessionId": "…", "turnId": "…", "userId": "…", "source": "bash", "canAsk": true },
   "request": { "model": "seedance-2-0", "parameters": { "duration": 10 }, "count": 1, "content": [{ "type": "text", "text": "…" }] },
-  "quoteUsd": 2.4
+  "quoteUsd": 2.4,
+  "turn": { "spentUsd": 1.2, "pendingUsd": 2 }
 }
 ```
 
@@ -598,7 +600,16 @@ turn, each keeping its own answer. The answers are spent together on the one run
 [Asks → Generation gates](asks.md#generation-gates). When nobody can answer (a Turn from a channel or
 with App authority), an `ask` blocks the generation with its title.
 
-A cost gate that asks above $5:
+`turn` is what the submitting Turn costs so far, or null when no agent Turn submitted the request.
+`spentUsd` sums its model requests and charged generations; `pendingUsd` sums the quotes of its
+queued and running ones, and is null when one of them has no quote. It is read before the request is
+admitted, so submissions racing each other may miss one another. `context.canAsk` is false when
+nobody can answer, and an `ask` would block.
+
+[`docs/examples/generation-spend-gate`](examples/generation-spend-gate) is a platform hook that asks
+once a Turn would pass $5.
+
+A cost gate that asks above $5 for one request:
 
 ```js
 const input = JSON.parse(await new Response(process.stdin).text());

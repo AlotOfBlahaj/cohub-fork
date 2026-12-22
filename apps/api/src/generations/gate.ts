@@ -8,6 +8,7 @@ import { askService } from "../asks.js";
 import { db } from "../db/index.js";
 import { generationReserveUsd, quoteGeneration } from "../generation-billing.js";
 import { generationHooks } from "../prompt-hooks.js";
+import { readTurnSpend } from "./turn-spend.js";
 import type { GenerationEstimate } from "./estimate.js";
 
 export class GenerationGateError extends Error {
@@ -42,6 +43,7 @@ const hookContent = (content: GenerationContentBlock[]) => content.map((block) =
   : block);
 
 export type GenerationPermit = { askIds: string[]; by: string } | null;
+export type GenerationGateResult = { permit: GenerationPermit; quoteUsd: number | null };
 
 async function quoteGate(input: GenerationGateInput): Promise<number | null> {
   const officialUsd = (await input.estimate()) ?? (await generationReserveUsd(input.model));
@@ -50,8 +52,8 @@ async function quoteGate(input: GenerationGateInput): Promise<number | null> {
   return quote.amountUsd;
 }
 
-export async function gateGeneration(input: GenerationGateInput): Promise<GenerationPermit> {
-  if (!input.sessionId) return null;
+export async function gateGeneration(input: GenerationGateInput): Promise<GenerationGateResult> {
+  if (!input.sessionId) return { permit: null, quoteUsd: null };
   const sessionId = input.sessionId;
   let digest = "";
   let quoteUsd: number | null = null;
@@ -61,24 +63,26 @@ export async function gateGeneration(input: GenerationGateInput): Promise<Genera
     prepare: async () => {
       const request = { model: input.model, parameters: input.parameters, count: input.count, content: hookContent(input.content) };
       digest = sha256(canonicalJson({ userId: input.userId, ...request }));
-      const [quote, permits] = await Promise.all([
+      const [quote, turn, permits] = await Promise.all([
         quoteGate(input),
+        input.caller ? readTurnSpend(db, input.caller.turnId) : null,
         findGenerationPermits(db, { sessionId, digest }),
       ]);
       quoteUsd = quote;
       const answers = new Map([...permits].flatMap(([path, permit]) =>
         permit.quoteUsd === null || (quote !== null && quote <= permit.quoteUsd) ? [[path, permit.ask] as const] : []));
-      return { request, quoteUsd: quote, answers };
+      return { request, quoteUsd: quote, turn, answers };
     },
   });
-  if (!outcome) return null;
+  const result = (permit: GenerationPermit): GenerationGateResult => ({ permit, quoteUsd });
+  if (!outcome) return result(null);
   if (outcome.blocked) {
     const { askId, path, reason } = outcome.blocked;
     if (askId) await spendRefusedPermits(db, { sessionId, digest, path, askId, by: outcome.taskRunId });
     throw new GenerationGateError(403, "generation_blocked", reason);
   }
   if (outcome.asked) {
-    const { path, ask, data } = outcome.asked;
+    const { path, scope, ask, data } = outcome.asked;
     await input.openSession?.();
     const created = await askService.create({
       ...ask,
@@ -89,19 +93,19 @@ export async function gateGeneration(input: GenerationGateInput): Promise<Genera
       toolCallId: input.caller?.toolCallId ?? null,
       requestSource: input.requestSource,
       initiator: "automation",
-      gate: { path, digest, quoteUsd, data },
+      gate: { path, scope, digest, quoteUsd, data },
     }).catch((error: unknown) => {
       if (error instanceof AskError && error.status === 429) throw new GenerationGateError(429, "too_many_asks", error.message);
       throw error;
     });
     throw new GenerationGateError(409, "generation_needs_confirmation", ask.title ?? "This generation needs the person's confirmation", created);
   }
-  if (!outcome.permitAskIds.length) return null;
+  if (!outcome.permitAskIds.length) return result(null);
   const permit = { askIds: outcome.permitAskIds, by: outcome.taskRunId };
   if (!await consumeGenerationPermits(db, permit)) {
     throw new GenerationGateError(409, "generation_permit_used", "This confirmation was already used by another run; submit the request again");
   }
-  return permit;
+  return result(permit);
 }
 
 export const releaseGenerationGate = async (permit: GenerationPermit) => {

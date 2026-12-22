@@ -61,6 +61,16 @@ export type GenerationHookContext = {
   turnId: string | null;
   userId: string;
   source: string;
+  /** False when nobody can answer here (a channel or App Turn); an `ask` then blocks the generation. */
+  canAsk: boolean;
+};
+
+/** What the submitting Turn costs its sender so far, in USD. */
+export type GenerationHookTurn = {
+  /** Model requests and settled generations. */
+  spentUsd: number;
+  /** Quotes of its generations that are queued or running; null when one of them has no quote. */
+  pendingUsd: number | null;
 };
 
 export type GenerationHookInput = {
@@ -68,6 +78,8 @@ export type GenerationHookInput = {
   context: GenerationHookContext;
   request: { model: string; parameters: Record<string, unknown>; count: number; content: unknown[] };
   quoteUsd: number | null;
+  /** Null when no agent Turn submitted the request. */
+  turn: GenerationHookTurn | null;
   ask?: PromptHookInput["ask"];
 };
 
