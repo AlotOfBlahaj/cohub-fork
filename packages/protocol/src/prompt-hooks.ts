@@ -91,6 +91,8 @@ export type GenerationHookInput = {
   /** Null when no agent Turn submitted the generation. */
   turn: TurnSpend | null;
   ask?: PromptHookInput["ask"];
+  /** What this hook asked the same user before in this chat, and their answers, newest first. */
+  earlierAsks: NonNullable<PromptHookInput["ask"]>[];
 };
 
 export type PromptHookRun = {

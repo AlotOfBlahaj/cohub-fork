@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   PROMPT_HOOK_EVENT,
+  type GenerationHookInput,
   type PromptHookContext,
   type PromptHookRequest,
   type PromptHookRun,
@@ -54,6 +55,7 @@ export type PromptHooksServiceDependencies = {
   loadPlatformHooks(): Promise<SpaceHookDefinition[]>;
   resolveSpaceOwner(spaceId: string): Promise<string | null>;
   readLocale(userId: string): Promise<string | null>;
+  findEarlierAsks(input: { sessionId: string; userId: string; path: string }): Promise<GenerationHookInput["earlierAsks"]>;
   runSpaceHook(input: {
     spaceId: string;
     sessionId: string;

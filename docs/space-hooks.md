@@ -583,7 +583,8 @@ The script reads JSON on stdin:
   "context": { "spaceId": "…", "sessionId": "…", "turnId": "…", "userId": "…", "source": "bash", "canAsk": true, "locale": "zh-CN", "env": {} },
   "request": { "model": "seedance-2-0", "parameters": { "duration": 10 }, "count": 1, "content": [{ "type": "text", "text": "…" }] },
   "quoteUsd": 2.4,
-  "turn": { "modelUsd": 0.31, "generationUsd": 1.2, "pendingUsd": 2.4 }
+  "turn": { "modelUsd": 0.31, "generationUsd": 1.2, "pendingUsd": 2.4 },
+  "earlierAsks": []
 }
 ```
 
@@ -597,6 +598,10 @@ being what came with the prompt that started the Turn.
 list price, `generationUsd` for its finished generations as charged, and `pendingUsd` for its
 unfinished ones at their quotes, since a generation is charged only once it succeeds. `pendingUsd` is
 null when one of them had no quote. Generations submitted at the same moment may miss each other.
+
+`earlierAsks` is what this hook asked the same user before in this chat, each as the `ask` below with
+its answers, newest first and at most 20. A hook that offers "don't ask again in this chat" as a
+choice reads that answer back here; another member's answer is never listed.
 
 | The script | Effect |
 | --- | --- |
@@ -653,7 +658,8 @@ console.log(JSON.stringify({
 }));
 ```
 
-An answer covers one request, so past the limit each further generation of the Turn asks again.
+An answer covers one request, so past the limit each further generation of the Turn asks again, unless
+the hook offers a way out and honours it from `earlierAsks`.
 
 ## MVP limits
 

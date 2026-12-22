@@ -72,7 +72,8 @@ export function createGenerationHooksService(deps: PromptHooksServiceDependencie
         const { path } = definition;
         const withOutput = scope === "space";
         const ask = answers.get(path);
-        const input = JSON.stringify({ event: GENERATION_HOOK_EVENT, context: { ...context, locale }, request, quoteUsd, turn, ...(ask ? { ask } : {}) } satisfies GenerationHookInput);
+        const earlierAsks = await deps.findEarlierAsks({ sessionId: context.sessionId, userId: context.userId, path });
+        const input = JSON.stringify({ event: GENERATION_HOOK_EVENT, context: { ...context, locale }, request, quoteUsd, turn, earlierAsks, ...(ask ? { ask } : {}) } satisfies GenerationHookInput);
         const hookStartedAt = Date.now();
         const execution: PromptHookExecution = Buffer.byteLength(input) > PROMPT_HOOK_INPUT_MAX_BYTES
           ? { exitCode: null, stdout: "", stderr: "", error: `hook input exceeds ${PROMPT_HOOK_INPUT_MAX_BYTES} bytes` }
